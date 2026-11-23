@@ -1,44 +1,47 @@
 # The roles
 
-A palette holds thirty one concrete colours. A role is the name a component is
-allowed to use. Nothing in a stylesheet ever names a colour, which is the whole
-reason one set of component rules is correct on a dark palette and on a light
-one.
+A palette holds thirty one concrete colours. A component may only name roles,
+never colours, so one set of component rules is correct on a dark palette and
+on a light one.
 
 ```css
 .my-card { background: var(--surface-3); color: var(--text-2); }
 ```
 
-The name says what the colour is for. It never says what the colour is, and it
-never says which way the lightness goes. `surface-3` is the most raised
-surface, which is lighter than the page on a dark palette and can be either on
-a light one. A component that asks for `surface-3` is right on all eight
-palettes without knowing which one is loaded.
+A role name says what the colour is for, never what it is or which way the
+lightness goes. `surface-3` is the most raised surface. It is lighter than the
+page on a dark palette and can be either on a light one. A component that asks
+for it is right on all eight palettes.
 
-That is why a name like `--panel2` or `--panel3` cannot survive into a
-library. It encodes "raised means lighter", which is only true in the dark.
+Names like `--panel2` and `--panel3` encode "raised means lighter", which is
+only true in the dark, so the library has none.
 
-`slantui/tokens/roles.py` is the source of this page. `python -m slantui.tokens
-roles` prints the same list with the contrast tiers on it.
+The list comes from `slantui/tokens/roles.py`, and
+`python -m slantui.tokens roles` prints it with the contrast tiers.
 
 ## Two rules that come before the list
 
-**Fills, never outlines.** A control is told apart from what is behind it by
-being another surface, and its states are fills too. There is no border role
-and no divider role, and the test suite fails on a solid border in the library
-stylesheets. This is why there are three control roles and four surfaces: the
-steps between them are the only thing drawing the edges.
+**Fills, never outlines.**
 
-**A role is the whole vocabulary.** The test suite fails on a hex value, an
-`rgb()`, or a custom property that is neither a role nor a metric, in
-`base.css`, `layout.css` and `components.css`. Your own sheet is held to the
-same rule by hand, and it is worth holding, because a hex value is correct on
-the palette you had open and wrong on the other seven.
+- A control is told apart from what is behind it by being another surface,
+  and its states are fills too.
+- There is no border or divider role. The test suite fails on a solid border
+  in the library stylesheets.
+- The steps between the four surfaces and the three control roles are the
+  only edges.
+
+**A role is the whole vocabulary.**
+
+- In `base.css`, `layout.css` and `components.css`, the test suite fails on a
+  hex value, an `rgb()`, or a custom property that is neither a role nor a
+  metric.
+- Hold your own sheet to the same rule by hand. A hex value is correct on the
+  palette you had open and wrong on the other seven.
 
 ## Surfaces
 
 Four planes, by how far forward they sit. They get lighter as they rise, on
-both schemes, which is what a sheet of paper does.
+both schemes.
 
 | Role | What it is | Where it is drawn |
 |---|---|---|
@@ -52,14 +55,14 @@ both schemes, which is what a sheet of paper does.
 <img src="img/gold-light/panel.png" width="244" alt="The side panel: a header and a footer a step lighter than the panel itself, controls in between, and no dividing line anywhere">
 </picture>
 
-*The side panel is `surface-1`, its header and footer are `surface-3`, and the
-controls in it are `control`. Four planes and no line between any of them.*
+*The side panel is `surface-1`, its header and footer `surface-3`, its
+controls `control`. There is no line between any of them.*
 
 ## Controls
 
-Three fills for one control: at rest, under the pointer, and while it is
-pressed. Controls move away from the page, which means lighter on a dark
-palette and darker on a light one.
+Three fills for one control: at rest, under the pointer and pressed. Controls
+move away from the page, so they are lighter on a dark palette and darker on a
+light one.
 
 | Role | What it is | Where it is drawn |
 |---|---|---|
@@ -67,14 +70,13 @@ palette and darker on a light one.
 | `control-hover` | The same control under the pointer | `.btn-2:hover`, `.choice:hover`, `.combo:hover`, `.wbtn:hover` |
 | `control-active` | The same control while it is pressed | `.btn-2:active` |
 
-The band behind the title bar is `control` and not a surface, on purpose: it is
-the one piece of chrome you are meant to be able to grab.
+The band behind the title bar is `control`, not a surface, because it is the
+one piece of chrome meant to be grabbed.
 
 ## Text
 
-Four shades, brightest to faintest. They are a ladder solved against the
-contrast function, so the gap between two of them is the same gap on every
-palette.
+Four shades, brightest to faintest, solved as a ladder against the contrast
+function. The gap between two of them is the same on every palette.
 
 | Role | What it is | Where it is drawn |
 |---|---|---|
@@ -88,10 +90,9 @@ palette.
 <img src="img/gold-light/labels.png" width="273" alt="A small uppercase label in text-4 above a sentence in text-3">
 </picture>
 
-*`text-4` is the one role held to the lower contrast floor, and this is the
-rule that comes with it: it labels a block, it never carries the sentence. A
-paragraph in `text-4` is the one way to fail the audit with a palette that
-passes.*
+*`text-4` is the one role held to the lower contrast floor, so it labels a
+block and never carries a sentence. A paragraph in `text-4` is the one way to
+fail the audit with a palette that passes.*
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="img/gold-dark/buttons-off.png">
@@ -99,14 +100,13 @@ passes.*
 </picture>
 
 *Disabled is `text-4` on a flattened fill, for every kind of button. There is
-no disabled role: a control that cannot be used is the faintest text on the
-plainest surface it already has.*
+no disabled role.*
 
 ## Accent
 
-The one colour that marks the action moving the workflow forward. Seven roles,
-because an accent is a fill, a text colour and a tint, and those are three
-different colours on a light palette.
+The colour of the action that moves the workflow forward. Seven roles,
+because an accent is a fill, a text colour and a tint, and on a light palette
+those are three different colours.
 
 | Role | What it is | Where it is drawn |
 |---|---|---|
@@ -119,9 +119,8 @@ different colours on a light palette.
 | `accent-surface-hover` | The same tint under the pointer | the selected row hovered, the item a carousel shows the moment it comes in |
 
 `accent-text` exists because a fill and a label are solved against different
-things. On a light palette the fill stays the bright hue and the text becomes a
-darker shade of it, or nothing written in the accent colour would be readable
-on white.
+things. On a light palette the fill stays the bright hue and the text is a
+darker shade of it, or accent text would be unreadable on white.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="img/gold-dark/tabs.png">
@@ -130,8 +129,8 @@ on white.
 
 ## Status
 
-Three states, and ten roles, because a status is a filled indicator in one
-place and a word in another and a tinted note in a third.
+Three states and ten roles. A status is a filled indicator in one place, a
+word in another and a tinted note in a third.
 
 | Role | What it is | Where it is drawn |
 |---|---|---|
@@ -146,30 +145,33 @@ place and a word in another and a tinted note in a third.
 | `err-surface` | A surface tinted toward `err` | `.btn-danger`, `.chip-err`, `.callout-err` |
 | `err-surface-hover` | The same tint under the pointer | `.btn-danger:hover` |
 
-The split between a fill and a text colour is the part worth knowing. A filled
-indicator is always a deep colour with a light label, on every palette, so that
-`ok`, `warn` and `err` read as one family and a single `on-status` serves all
-three. The lighter, more saturated version of each hue is the separate role,
-and that is what a six pixel dot or a red icon button uses.
+Fill and text are separate roles:
+
+- `ok`, `warn` and `err` are always a deep colour with a light label, on every
+  palette. They read as one family, and one `on-status` serves all three.
+- `ok-text`, `warn-text` and `err-text` are the lighter, more saturated
+  version of each hue, for words and signs in a status colour: a red icon
+  button, the label of `.btn-danger`, a chip. The six pixel dot on the status
+  pill is a fill and uses `ok`, `warn` and `err`.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="img/gold-dark/status-words.png">
 <img src="img/gold-light/status-words.png" width="284" alt="A sentence with the words passed, close and short coloured green, amber and red">
 </picture>
 
-*`ok-text`, `warn-text` and `err-text`, in a sentence, with no fill under them.*
+*`ok-text`, `warn-text` and `err-text`, in a sentence, with no fill under
+them.*
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="img/gold-dark/callouts.png">
 <img src="img/gold-light/callouts.png" width="284" alt="A plain note and three on a tint: one in the accent, one in amber, one in red">
 </picture>
 
-*`accent-surface`, `warn-surface` and `err-surface`, as the three callouts. The
-three tints sit at one lightness. `warn-surface` is `err-surface` turned to
-amber in OKLCH for that reason: mixing a surface toward the `warn` fill instead
-lands a good deal darker, because a deepened amber is darker than a deepened
-red at the same strength, and three tints at three lightnesses read as a
-mistake instead of as a family.*
+*`accent-surface`, `warn-surface` and `err-surface`, as the three callouts.
+They sit at one lightness so they read as one family. `warn-surface` is
+`err-surface` turned to amber in OKLCH. Mixed toward the `warn` fill it would
+land a good deal darker, because a deepened amber is darker than a deepened
+red at the same strength.*
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="img/gold-dark/status-pill.png">
@@ -186,24 +188,21 @@ The three that carry an alpha, because what is under them is not known.
 | `shadow` | The colour a popup casts, inside a `box-shadow` | `.combopop` |
 | `overlay` | A plate over content of an unknown colour | the label over the stage, the zoom pill |
 
-The auditor holds two of them to a floor that is not about contrast. A scrim
-that does not dim is not a scrim (alpha at least 0.60), and a shadow that is
-opaque is a rectangle (alpha at most 0.95).
+The auditor also checks two alphas. `scrim` needs at least 0.60, so it dims.
+`shadow` needs at most 0.95, so it is not an opaque rectangle.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="img/gold-dark/dropdown-open.png">
 <img src="img/gold-light/dropdown-open.png" width="362" alt="A dropdown with its popup open, the popup casting a soft shadow onto the page under it">
 </picture>
 
-*`shadow`, cast by the popup. The picture carries it as the window drew it,
-fading into the page this page is on, because a picture here has no background
-of its own either.*
+*`shadow`, cast by the popup, as the window drew it. It fades into this page,
+because the picture has no background of its own.*
 
 ## Core and extended
 
 Twenty one of the thirty one are the core vocabulary. The other ten cover what
-the core cannot express, and every one of them was added because a real widget
-needed it:
+the core cannot express, and each was added for a real widget:
 
 ```
 accent-text  accent-surface  accent-surface-hover
@@ -211,10 +210,8 @@ on-status  ok-text  warn-text  err-text
 warn-surface  err-surface  err-surface-hover
 ```
 
-`warn-surface` is the newest of them. The palette had a fill and a text shade
-for all three statuses and a tinted surface for two, and the missing one was
-the caution fill, which is what a note that stops the reader before they go on
-is drawn on.
+`warn-surface` is the newest, and gave the third status its tinted surface. It
+is the caution fill under a note that stops the reader before they go on.
 
 ## The contrast contract
 
@@ -228,23 +225,22 @@ suite fails on one shortfall.
 | minor | `text-4`, which is barred from carrying a sentence | 3.0:1 |
 | on-fill | `on-accent` on the accent fills, `on-status` on the status fills | 4.5:1 |
 
-The floors were fixed before any palette was written, so that a palette is
-never the argument for lowering one. Three of the colours this design shipped
-with did not clear them, and the colours moved, not the floors.
+The floors were fixed before any palette was written, so no palette is a
+reason to lower one. Three of the colours this design first shipped with fell
+short, and were changed.
 
 ```bash
 python -m slantui.tokens audit                 # every palette, exits 1 on a shortfall
 python -m slantui.tokens audit gold-dark -v    # one palette, passes included
 ```
 
-`overlay` is in the list of surfaces text may land on, because text really is
-drawn on it. It carries an alpha, so the auditor composites it over black and
-over white and scores the worse of the two.
+Text is drawn on `overlay`, so it is measured too. It carries an alpha, so the
+auditor composites it over black and over white and scores the worse.
 
 ## Reading the roles back in a page
 
-A canvas, a WebGL material or an SVG generated in JavaScript needs the value
-and not the name. `theme.js` reads them off `:root`:
+A canvas, a WebGL material or an SVG generated in JavaScript needs the value,
+not the name. `theme.js` reads the values off `:root`:
 
 ```javascript
 Theme.read();                        // all thirty one, keyed by role name
@@ -252,13 +248,12 @@ Theme.get('surface-0');              // one value, as of the last read
 Theme.read(['tbar-h', 'accent']);    // a metric and a role, in one call
 ```
 
-The names carry no dashes, and `get` only answers for a name something has
-read. `Theme.setPalette(slug)` switches palette and reads every name again, so
-code that asks after it sees the new colours.
+- Names go in without the leading dashes.
+- `get` only knows a name something has read.
+- `Theme.setPalette(slug)` switches palette and reads every name again.
 
-This is also how a page reads a metric, which is what
-[the window](window.md) and `examples/tour` do to draw the title bar's own
-profile on the stage.
+Metrics are read the same way. That is how [the window](window.md) and
+`examples/tour` draw the title bar's profile on the stage.
 
 ## What to read next
 

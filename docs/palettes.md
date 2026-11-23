@@ -1,12 +1,11 @@
 # Palettes
 
 A palette is thirty one colours, one for each [role](roles.md). Eight ship with
-the library, an application can switch between them at run time, and a ninth
+the library, and an application can switch between them at run time. A ninth
 takes five values and a line of Python.
 
-Colour is the part of this design that is not the design. Gold on near black is
-where it started, and the two level token system exists so that it is one
-option out of many instead of the thing the components are written against.
+The design started as gold on near black. The two level token system makes
+that one option among many.
 
 ## The eight
 
@@ -21,7 +20,7 @@ option out of many instead of the thing the components are written against.
 | `slate-light` | Slate Light | light | Cool greys and a blue accent, for an application that should not look like the default. |
 | `high-contrast` | High Contrast | dark | Pure black, pure white, saturated accents. Nothing in it is near a threshold. |
 
-The same three buttons, with no rule written twice:
+The same three buttons on each, with no rule written twice:
 
 <table>
 <tr>
@@ -77,10 +76,9 @@ The same three buttons, with no rule written twice:
 </tr>
 </table>
 
-Four of them are written out in full in `slantui/tokens/palettes.py`, because a
-design system you cannot read off the page is one nobody trusts. The other four
-are the default with another accent hue, built by `with_accent` from the same
-formulas the generator uses.
+Four are written out in full in `slantui/tokens/palettes.py`. The other four
+are the default with another accent hue, built by `with_accent` from the
+generator's formulas.
 
 ## Switching one
 
@@ -91,8 +89,7 @@ page has already read.
 <html data-palette="slate-light">
 ```
 
-`palettes.css` keys on that attribute, so setting it is the whole of the CSS
-side. At run time:
+That attribute is all `palettes.css` needs. At run time:
 
 ```javascript
 Theme.setPalette('slate-light');   // the attribute, and every value read again
@@ -105,20 +102,19 @@ def setPalette(self, slug):
     self.window.set_palette(slug)
 ```
 
-The window needs telling because the colour behind the page belongs to it: it
-is what the screen shows while the page loads and, during a live resize, in the
-strip the page has not painted yet. On the wrong palette that strip flashes the
-old shade on every drag of the window edge.
+The window needs telling because the colour behind the page is the window's.
+It shows while the page loads and, during a live resize, in the strip the
+page has not painted yet. On the wrong palette that strip flashes the old
+shade on every drag.
 
-`set_palette` raises on a slug the library does not ship. A window that opens
-on your own palette is handed the colour instead:
+`set_palette` raises on a slug the library does not ship. For a window that
+opens on your own palette, pass the colour instead:
 
 ```python
 win = Window(UI / "index.html", background="#101014")
 ```
 
-Here is the same window on two of them. Same markup, same stylesheets, one
-attribute apart:
+The same window on two palettes, one attribute apart:
 
 <img src="img/tour/slate-light-2.png" width="1240" alt="The example window on Slate Light, a light palette with a blue accent">
 
@@ -140,30 +136,30 @@ mine = derive(base="#0D0D0F", accent="#F5C542", text="#E6E6EC",
 
 Five values carry the intent and the other twenty six follow by formula:
 
-- **`base`** is the window backdrop, and it decides whether the palette is dark
-  or light. The four surfaces step away from it in OKLab lightness, and they
-  step down instead of up when the base is already too light to have headroom.
+- **`base`** is the window backdrop and decides whether the palette is dark or
+  light. The four surfaces step away from it in OKLab lightness, down instead
+  of up when the base is too light to have headroom.
 - **`accent`** fills the seven accent roles. The fill, the tint and the text
-  shade are solved separately, which is what makes an accent readable on a
-  light palette.
+  shade are solved separately, so the accent stays readable on a light
+  palette.
 - **`text`** is the brightest text. `text-2`, `text-3` and `text-4` are solved
-  down from it against the contrast targets, holding its hue and its chroma, so
-  the four steps are spaced by the contract and not by the seed.
+  down from it against the contrast targets, keeping its hue and chroma, so
+  the contract sets the spacing and the seed does not.
 - **`ok`** and **`err`** seed the status family. `warn` is `err` rotated to
   amber in OKLCH, and the three tinted surfaces come off the same rotation, so
   they land at one lightness.
 
-A derived palette clears the audit by construction, because the solvers measure
-with the same contrast function the auditor does. There is no second set of
-rules to keep in agreement with the first.
+A derived palette clears the audit by construction, because the solvers use
+the auditor's contrast function.
 
-Two decisions are baked into the formulas and are worth knowing before you are
-surprised by them. A filled status indicator is always a deep colour with a
-light label, on every palette, so that `ok`, `warn` and `err` read as one
-family and one `on-status` serves all three; the lighter, more saturated
-version of each hue is the separate `ok-text` role. And controls move away from
-the page while surfaces rise, which on a light palette means controls get
-darker and surfaces get lighter.
+Two decisions are baked into the formulas:
+
+- A filled status indicator is a deep colour with a light label on every
+  palette, so one `on-status` serves `ok`, `warn` and `err` and they read as
+  one family. The lighter, more saturated version is the separate `ok-text`
+  role.
+- Controls move away from the page while surfaces rise. On a light palette,
+  controls get darker and surfaces lighter.
 
 ### A variant of one you already have
 
@@ -186,13 +182,17 @@ values = {"surface-0": "#0D0D0F", "surface-1": "#101013"}   # and the other 29
 mine = Palette(name="My App", slug="my-app", scheme="dark", values=values)
 ```
 
-A missing role, a name that is not a role, a value that is not a hex colour and
-an alpha on a role that may not carry one are all refused at construction
-instead of on screen. Then run the auditor, because nothing here is solved for
-you.
+These are refused at construction instead of on screen:
 
-`edit()` gives you the middle ground: a derived palette with a few values
-replaced, validated again.
+- a missing role
+- a name that is not a role
+- a value that is not a hex colour
+- an alpha on a role that may not carry one
+
+Nothing is solved for you, so run the auditor.
+
+`edit()` is the middle ground: a derived palette with a few values replaced,
+validated again.
 
 ```python
 mine = derive(...).edit(accent="#F5C542", scrim="#000000B8")
@@ -205,8 +205,8 @@ python -m slantui.tokens audit                 # every palette, every pair
 python -m slantui.tokens audit gold-dark -v    # one, passes included
 ```
 
-The exit code is 1 when anything falls short, so it stands on its own in a hook
-or a CI step. For a palette of your own, in Python:
+The command exits 1 when anything falls short, so it works on its own in a
+hook or a CI step. For your own palette, in Python:
 
 ```python
 from slantui.tokens import audit, failures, report
@@ -216,12 +216,14 @@ short = failures(mine)      # the same pairs as Check records, worst first
 rows = audit(mine)          # all 110, passing and failing alike
 ```
 
-What to do when it fails depends on which pair failed. A text role short
-against one surface is usually the surface: a control that sits too close to
-the text it carries. A text role short against all of them is the text, and
-`solve_text` will place it for you. An `on-accent` shortfall means the accent
-fill is at a lightness where neither black nor white clears 4.5:1, which is a
-sign the fill wants to be deeper or lighter, not that the floor wants moving.
+What to do depends on which pair failed:
+
+- Text short against one surface: usually the surface is a control too close
+  to the text it carries.
+- Text short against every surface: the text is wrong, and `solve_text` will
+  place it for you.
+- `on-accent` short: neither black nor white clears 4.5:1 on that accent
+  fill. Make the fill deeper or lighter, and leave the floor alone.
 
 ## Putting it in a page
 
@@ -234,12 +236,13 @@ from slantui.tokens.css import render
 (UI / "app.css").write_text(render(mine), encoding="utf-8")
 ```
 
-`render(mine)` is a `:root` block. `render(mine, selector='[data-palette="my-app"]')`
-is the same block keyed on the attribute, which is what you want when the
-application can switch between yours and the library's.
+`render(mine)` is a `:root` block.
+`render(mine, selector='[data-palette="my-app"]')` is the same block keyed on
+the attribute, for an application that switches between yours and the
+library's.
 
-The load order is what makes this work: `app.css` comes after `slantui.css` in
-the page's `<head>`, so your block wins for whatever it defines.
+`app.css` comes after `slantui.css` in the page's `<head>`, so your block wins
+for whatever it defines.
 
 ## Taking it somewhere else
 
@@ -253,9 +256,9 @@ python -m slantui.tokens ps1                   # a PowerShell data file
 python -m slantui.tokens uss                   # Unity's UI Toolkit
 ```
 
-See [outside a browser](beyond-the-browser.md), which also carries the band's
-geometry, the metrics and the recipe for drawing the title bar in a toolkit
-this library has never heard of.
+[Outside a browser](beyond-the-browser.md) covers these, with the band's
+geometry, the metrics and the recipe for drawing the title bar in any other
+toolkit.
 
 ## What to read next
 
