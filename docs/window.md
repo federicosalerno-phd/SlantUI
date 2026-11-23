@@ -387,6 +387,59 @@ character's place or a glyph's pixels part. Two more watch the start: the
 page's band keeps its ClearType through a whole reveal, and the window comes
 up already as it settles, with no frame of an opening animation.
 
+## The loading screen
+
+Every application on SlantUI shows one, laid out the same on both halves of
+the library: the brand in the middle of a ring, a figure, a line saying what
+is happening, and a thin bar under it. The WPF version moves more, and
+[Outside a browser](beyond-the-browser.md) says how. This is the Qt one, and
+on the Python side it is one object:
+
+```python
+from slantui.shell import Splash
+
+splash = Splash(window=win, logo="brand.svg", text="starting", busy=True)
+splash.show()
+win.show()
+...
+splash.set_progress(0.4, "reading the folders")
+...
+splash.hide()
+```
+
+- It covers the application's own window under the band. The band stays
+  sharp, so the window can be moved and closed while it loads.
+- Under the band the window shows only the palette's surface, nothing of the
+  page being put together behind it.
+- `hide()` hands the window over in one movement, `--t-reveal`: the ring grows
+  a little and fades, the empty window thins out, and the page comes into
+  focus.
+- `veil=True` is for a wait in the middle of work. The page stays in sight
+  under a scrim.
+- With no window, it opens a screen of its own for the seconds before there is
+  a window at all. The two hand over without a seam because they are the same
+  file.
+- Use it over the application's window. A separate little window that
+  disappears leaves the desktop empty for a moment.
+
+How it moves:
+
+- Over a window it follows the page's own loading by itself, so an
+  application that announces nothing still shows a load that moves. Announced
+  steps only ever move the goal forward.
+- The ring measures. The bar has no scale and says one thing: the load is
+  still going.
+- `busy` drops the figure, because a figure with nothing behind it would be
+  made up, and turns the arc instead of filling it. The first announced step
+  turns it back into a measure.
+- Hiding closes the circle before the screen goes, so a load never looks
+  abandoned two thirds of the way round.
+- The arc crosses what is left quickly, then drifts on towards a third of
+  what remains, so four seconds with nothing to report do not look like a
+  stop.
+- It beats on the event loop, so a call that blocks the loop holds the arc
+  still. Announce steps around such a call.
+
 ## A minimum width the page decides
 
 A window whose step rail keeps every label whole has a width below which it
