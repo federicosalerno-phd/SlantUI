@@ -1130,6 +1130,9 @@ public sealed class SlantSplashCore
     private bool _running;
     private bool _framed;
     private bool _busy;
+    // the ring alone, with no bar and no shuttle under the line (SetBar)
+    private bool _noBar;
+    private Grid _slot;
     private string _shown = "";
     private int _shownLen = -1;
     private bool _done;
@@ -1395,6 +1398,10 @@ public sealed class SlantSplashCore
         slot.Children.Add(_bar);
         slot.Children.Add(_pulse);
         centre.Children.Add(slot);
+        _slot = slot;
+        // an application that wants the ring alone (SetBar): the slot keeps
+        // its size, so the ring sits where it would with the bar
+        if (_noBar) slot.Visibility = Visibility.Hidden;
 
         // the figure and the bar are written by the arc's own movement, frame
         // by frame
@@ -1649,6 +1656,23 @@ public sealed class SlantSplashCore
     // filling. It is what an application shows while it does one thing whose
     // length nobody knows, and it is drawn by the same thread, so it keeps
     // turning while that thing happens.
+    // Whether the bar under the line is drawn: the bar while the ring
+    // measures, the shuttle while it turns. An application that wants one way
+    // of loading, the ring, turns it off (added 2026-12-10, for the Review
+    // desk). The slot is hidden and not collapsed, so the ring never moves;
+    // like SetBusy it can be asked for before the thread exists.
+    public bool BarShown { get { return !_noBar; } }
+
+    public void SetBar(bool show)
+    {
+        _noBar = !show;
+        if (_dispatcher == null) return;
+        _dispatcher.BeginInvoke(DispatcherPriority.Normal, (Action)delegate ()
+        {
+            try { if (_slot != null) _slot.Visibility = show ? Visibility.Visible : Visibility.Hidden; } catch { }
+        });
+    }
+
     public void SetBusy(bool on)
     {
         if (_dispatcher == null) { _busy = on; return; }

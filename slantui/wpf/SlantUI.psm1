@@ -3682,6 +3682,9 @@ function Show-SlantSplash {
                             stays, because that is the one thing such a wait
                             has to say. The first announced step turns it back
                             into a measure.
+        .PARAMETER NoBar    The ring alone: no bar under the line while it
+                            measures, no shuttle while it turns. Its slot stays,
+                            so the ring sits where it always does.
         .PARAMETER ExpectedMs  How long the whole fill is expected to take. The
                             arc keeps that pace, and the announced steps only
                             nudge it (half again faster behind them, half as
@@ -3751,6 +3754,7 @@ function Show-SlantSplash {
         [Parameter(ParameterSetName = 'Chrome')][switch]$Veil,
         [double]$Size = 132,
         [switch]$Busy,
+        [switch]$NoBar,
         [double]$ExpectedMs = 0,
         [ValidateSet('none', 'breathe', 'pulse', 'flow')][string]$Motion = 'none',
         [hashtable]$MotionOptions = @{}
@@ -3849,6 +3853,7 @@ function Show-SlantSplash {
 
     if ($null -ne $arte) { try { $core.SetLogoSource($arte) } catch { } }
     if ($Busy) { try { $core.SetBusy($true) } catch { } }
+    if ($NoBar) { try { $core.SetBar($false) } catch { } }
     if ($ExpectedMs -gt 0) { try { $core.SetExpected($ExpectedMs) } catch { } }
     # The movement is read and sent before the thread starts, like the waiting
     # mode, so the first frame already has it. A build of the drawing thread
