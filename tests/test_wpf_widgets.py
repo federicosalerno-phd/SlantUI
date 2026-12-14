@@ -445,8 +445,18 @@ _MOTION_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
 </svg>
 """
 
+# A cube in isometric projection seen from below: three faces round the corner
+# nearest the eye, the horizontal one under it, and a disc over the corner.
+_CUBE_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 86.6 100">
+  <path d="M 43.3 0 L 43.3 50 L 0 75 L 0 25 Z" fill="#7354F7"/>
+  <path d="M 43.3 0 L 43.3 50 L 86.6 75 L 86.6 25 Z" fill="#17BEB8"/>
+  <path d="M 0 75 L 43.3 50 L 86.6 75 L 43.3 100 Z" fill="#FC5A6C"/>
+  <circle cx="43.3" cy="50" r="14" fill="#F3EEE2"/>
+</svg>
+"""
+
 _MOTION_PROBE = r"""
-param([string]$Mark)
+param([string]$Mark, [string]$Cube)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Import-Module '{module}' -Force
@@ -473,6 +483,27 @@ function Close-Splash($sp) {{
     try {{ $sp.Core.Shutdown() }} catch {{ }}
     try {{ [void]$chrome.Body.Children.Remove($sp.Element) }} catch {{ }}
     try {{ if ($sp.Under) {{ $sp.Under.Effect = $null }} }} catch {{ }}
+}}
+
+# How many pixels of a square round the ring's centre, inside the track, are
+# of another colour in the second picture. The arc goes on growing between
+# two photographs and is left outside the square.
+function Get-MarkDiff($a, $b, $c, [double]$s) {{
+    $r = [int](70 * $s / 2)
+    $x0 = [int]($c.X * $s) - $r; $y0 = [int]($c.Y * $s) - $r
+    $rect = New-Object System.Windows.Int32Rect $x0, $y0, (2 * $r), (2 * $r)
+    $stride = 8 * $r
+    $pa = New-Object byte[] ($stride * 2 * $r)
+    $pb = New-Object byte[] ($stride * 2 * $r)
+    $a.CopyPixels($rect, $pa, $stride, 0)
+    $b.CopyPixels($rect, $pb, $stride, 0)
+    $n = 0
+    for ($i = 0; $i -lt $pa.Length; $i += 4) {{
+        $d = [Math]::Max([Math]::Max([Math]::Abs($pa[$i] - $pb[$i]), [Math]::Abs($pa[$i + 1] - $pb[$i + 1])),
+                         [Math]::Abs($pa[$i + 2] - $pb[$i + 2]))
+        if ($d -gt 40) {{ $n++ }}
+    }}
+    return $n
 }}
 
 $w.add_ContentRendered({{
@@ -551,6 +582,47 @@ $w.add_ContentRendered({{
             $out.WaitGone = @($fw.Core.FlowHeld, $fw.Core.FlowTime)
             Close-Splash $fw
 
+            # --- spin: the cube turns about its vertical axis ---------------
+            $sp = Show-SlantSplash -Chrome $chrome -Logo $Cube -Text 'starting' -Motion spin `
+                                   -MotionOptions @{{ Wait = $true }}
+            [System.Threading.Thread]::Sleep(300)
+            $out.SpinIs = $sp.Core.MarkSpin
+            $out.SpinHeld = @($sp.Core.FlowHeld, $sp.Core.SpinAngle, $sp.Core.SpinAtRest)
+            $cc = $sp.Core.RingCentre
+            $still = $sp.Core.Snapshot(2)
+            $sp.Core.PinSpin(0); $zero = $sp.Core.Snapshot(2)
+            $sp.Core.PinSpin(180); $half = $sp.Core.Snapshot(2)
+            $sp.Core.PinSpin(90); $quarter = $sp.Core.Snapshot(2)
+            $sp.Core.PinSpin([double]::NaN)
+            $out.SpinPictures = @((Get-MarkDiff $still $zero $cc 2), (Get-MarkDiff $still $half $cc 2),
+                                  (Get-MarkDiff $still $quarter $cc 2))
+            $steps = [ordered]@{{}}
+            foreach ($at in @(-1, 0.15, 0.5, 1.0, 1.37, 2.2, 2.9, 4.5)) {{
+                $steps["$at"] = @($sp.Core.MarkSpinSteps(7.0, 0.001, $at))
+            }}
+            $out.SpinSteps = $steps
+            $sp.Core.MotionFromNow()
+            [System.Threading.Thread]::Sleep(400)
+            $s1 = $sp.Core.SpinAngle
+            [System.Threading.Thread]::Sleep(300)
+            $s2 = $sp.Core.SpinAngle
+            $moving = $sp.Core.SpinAtRest
+            $sp.Core.MotionFromNow()
+            [System.Threading.Thread]::Sleep(60)
+            $s3 = $sp.Core.SpinAngle
+            $homeMs = $sp.Core.Settle()
+            $again = $sp.Core.Settle()
+            [System.Threading.Thread]::Sleep($homeMs + 150)
+            $out.SpinRun = @($s1, $s2, $s3, $moving, $homeMs, $again, $sp.Core.SpinAngle, $sp.Core.SpinAtRest)
+            $out.SpinHome = Get-MarkDiff $still ($sp.Core.Snapshot(2)) $cc 2
+            Close-Splash $sp
+
+            # --- spin on a mark that is no cube: the flow ---------------------
+            $sq = Show-SlantSplash -Chrome $chrome -Logo $Mark -Text 'starting' -Motion spin
+            [System.Threading.Thread]::Sleep(250)
+            $out.SpinNoCube = @($sq.Core.MarkSpin, $sq.Core.MarkWays, $sq.Core.FlowTime)
+            Close-Splash $sq
+
             # --- no motion asked for: the mark is one image, as before -----
             $n = Show-SlantSplash -Chrome $chrome -Logo $Mark -Text 'starting'
             [System.Threading.Thread]::Sleep(150)
@@ -602,13 +674,73 @@ def motion(tmp_path_factory) -> dict:
     folder = tmp_path_factory.mktemp("slantmotion")
     mark = folder / "mark.svg"
     mark.write_text(_MOTION_SVG, encoding="utf-8")
-    return _probe(folder, "motion", _MOTION_PROBE, ("-Mark", str(mark)))
+    cube = folder / "cube.svg"
+    cube.write_text(_CUBE_SVG, encoding="utf-8")
+    return _probe(folder, "motion", _MOTION_PROBE, ("-Mark", str(mark), "-Cube", str(cube)))
 
 
 def test_the_motion_belongs_to_both_forms(motion):
     assert motion["MotionSets"] == ["__AllParameterSets"]
     assert motion["MotionOptionsSets"] == ["__AllParameterSets"]
-    assert sorted(motion["Presets"]) == ["breathe", "flow", "none", "pulse"]
+    assert sorted(motion["Presets"]) == ["breathe", "flow", "none", "pulse", "spin"]
+
+
+def test_spin_reads_a_cube_and_holds_the_mark_until_asked(motion):
+    """Three faces round a corner and a disc are a cube. With Wait it stays
+    the mark itself, at angle 0, until MotionFromNow."""
+    assert motion["SpinIs"] is True
+    held, angle, rest = motion["SpinHeld"]
+    assert held is True and angle == 0 and rest is True, motion["SpinHeld"]
+
+
+def test_the_cube_at_0_and_180_degrees_is_the_mark(motion):
+    """The model drawn at angle 0 and at half a turn lands on the mark itself,
+    so the change from one to the other cannot be seen; at a quarter turn the
+    side colours have swapped, which is what shows the check can see."""
+    zero, half, quarter = motion["SpinPictures"]
+    assert zero == 0, motion["SpinPictures"]
+    assert half == 0, motion["SpinPictures"]
+    assert quarter > 500, motion["SpinPictures"]
+
+
+def test_spin_never_jumps_never_turns_back_and_stops_on_a_half_turn(motion):
+    """Sampled every millisecond: at speed a turn in 3 s is 0.12 degrees a
+    millisecond, and no step anywhere, the way home included, is more than
+    half a degree; none goes back. Wherever Settle is asked, the turn ends on
+    a multiple of 180 degrees in no more than 600 ms."""
+    import math
+    cruise = motion["SpinSteps"]["-1"]
+    assert cruise[0] == pytest.approx(0.12, abs=1e-6), cruise
+    for at, (most, least, last, then, took, _) in motion["SpinSteps"].items():
+        assert most < 0.5, (at, most)
+        assert least >= 0, (at, least)
+        if at == "-1":
+            continue
+        assert 0 < took <= 600, (at, took)
+        assert math.isclose(last % 180, 0, abs_tol=1e-6), (at, last)
+        assert last >= then, (at, last, then)
+        assert last - then <= 180 + 1e-6, (at, last, then)
+
+
+def test_spin_turns_while_this_thread_is_held_down_and_comes_home(motion):
+    """The clock is on the drawing thread: the angle grows while this one
+    sleeps, and a second MotionFromNow does not start it over. Settle says how
+    long the way home takes, once, and then it is the mark again."""
+    import math
+    s1, s2, s3, rest_while, home, again, last, rest = motion["SpinRun"]
+    assert 0 < s1 < s2 <= s3, motion["SpinRun"]
+    assert rest_while is False
+    assert 0 < home <= 600 and again == 0, motion["SpinRun"]
+    assert math.isclose(last % 180, 0, abs_tol=1e-6) and last >= s3, motion["SpinRun"]
+    assert rest is True
+    assert motion["SpinHome"] == 0
+
+
+def test_spin_on_a_mark_that_is_no_cube_is_the_flow(motion):
+    is_spin, ways, t = motion["SpinNoCube"]
+    assert is_spin is False
+    assert ways == motion["Ways"]
+    assert t > 0.1
 
 
 def test_flow_reads_the_same_parts_and_keeps_its_own_clock(motion):

@@ -89,6 +89,21 @@ using System.Windows.Threading;
 // and calls MotionFromNow when it is uncovered, so the entrance is seen from
 // its start and nothing is seen before it.
 //
+// "spin" turns the mark about its vertical axis, as a solid. It is for a mark
+// drawn as a cube in a parallel projection (an isometric one, for instance):
+// three faces round the corner nearest the eye, and a disc over that corner.
+// The cube is rebuilt from the drawing, its edges read off the three faces, so
+// at angle 0 its picture is the mark itself; it turns about the edge that is
+// vertical on the screen, keeping the tilt it was drawn with, and only the
+// faces turned towards the eye are drawn. The faces either side alternate the
+// two colours of the side faces, so every half turn the picture is the mark
+// again, and the horizontal face keeps its own. The disc stays put, on top.
+// Before the clock is let go and once the cube has come home the mark itself
+// is drawn, not the model. It comes up to speed in Arrive (400 ms), turns once
+// every Period (3 s) the way Direction says, and Settle stops it on the next
+// half turn, never turning back, in no more than its Settle (600 ms). A mark
+// that is not three faces and a disc gets "flow".
+//
 // A part is one top-level shape of the drawing; a group holding a single
 // thing is opened up until there is more than one thing inside. Its line runs
 // from the centre of the movement through the part's own centroid. The centre
@@ -124,7 +139,8 @@ public sealed class SlantMotion
     public int Arrive = -1;                 // ms for the parts to open when the screen comes up
     public int Settle = -1;                 // ms for them to come home before it goes
     public string Curve = "sine";           // "sine", or "smooth": a rest at either end
-    public bool Wait;                       // "flow": hold the first frame until MotionFromNow
+    public bool Wait;                       // "flow", "spin": hold the first frame until MotionFromNow
+    public int Direction = 1;               // "spin": 1 turns the front from left to right, -1 back
 
     // the movement as it was drawn: eight units either side of eight, on a
     // mark 238.92 units tall
@@ -408,6 +424,15 @@ public class SlantRing : FrameworkElement
         place.Scale(s, s);
         place.Translate(where.X, where.Y);
         dc.PushTransform(new MatrixTransform(place));
+        if (_spin)
+        {
+            bool dimS = _innerOpacity < 0.999;
+            if (dimS) dc.PushOpacity(_innerOpacity);
+            DrawSpin(dc);
+            if (dimS) dc.Pop();
+            dc.Pop();
+            return;
+        }
         if (_flow)
         {
             bool dim = _innerOpacity < 0.999;
@@ -482,7 +507,14 @@ public class SlantRing : FrameworkElement
 
     public int PartCount { get { return _parts == null ? 0 : _parts.Length; } }
     public int MovingCount { get { return _parts == null ? 0 : _moving; } }
-    public int SettleMs { get { return _parts == null || _moving == 0 ? 0 : _settleMs; } }
+    public int SettleMs
+    {
+        get
+        {
+            if (_parts == null || _moving == 0) return 0;
+            return _spin ? (int)Math.Round(_spinSettleMax * 1000.0) : _settleMs;
+        }
+    }
 
     private double Distance(Part p, double t, double env)
     {
@@ -579,10 +611,16 @@ public class SlantRing : FrameworkElement
         _moving = 0;
         BeginAnimation(MotionClockProperty, null);
         BeginAnimation(MotionAmountProperty, null);
+        _spin = false;
+        _spinRunning = false;
+        _spinPlan = false;
+        _pinned = double.NaN;
         if (m == null) return;
         string preset = (m.Preset ?? "none").Trim().ToLowerInvariant();
-        if (preset != "breathe" && preset != "pulse" && preset != "flow") return;
-        _flow = preset == "flow";
+        if (preset != "breathe" && preset != "pulse" && preset != "flow" && preset != "spin") return;
+        // a mark that is not a cube gets the flow, which fits any mark
+        bool wantSpin = preset == "spin";
+        _flow = preset == "flow" || wantSpin;
         DrawingImage di = _logo as DrawingImage;
         if (di == null || di.Drawing == null) return;
 
@@ -684,6 +722,25 @@ public class SlantRing : FrameworkElement
         _settleMs = m.Settle >= 0 ? m.Settle : 260;
         _settling = false;
         _smooth = string.Equals((m.Curve ?? "").Trim(), "smooth", StringComparison.OrdinalIgnoreCase);
+
+        if (wantSpin && hub >= 0 && BuildCube(parts, hub))
+        {
+            _flow = false;
+            _spin = true;
+            _hub = hub;
+            double turn3 = !double.IsNaN(m.Period) && m.Period > 0.05 ? m.Period : 3.0;
+            _spinOmega = 360.0 / turn3;
+            _spinRamp = (m.Arrive >= 0 ? m.Arrive : 400) / 1000.0;
+            _spinSettleMax = (m.Settle >= 0 ? m.Settle : 600) / 1000.0;
+            _spinDir = m.Direction < 0 ? -1.0 : 1.0;
+            // the drawing reads FlowTime, the time of the frame; nothing else
+            // is animated, so there is one clock asking for frames
+            BeginAnimation(MotionClockProperty, null);
+            MotionClock = 0.0;
+            MotionAmount = 1.0;
+            if (m.Wait) HoldFlow(); else RestartFlow();
+            return;
+        }
 
         DoubleAnimation clock = new DoubleAnimation(0.0, _period, TimeSpan.FromSeconds(_period));
         clock.RepeatBehavior = RepeatBehavior.Forever;
@@ -844,6 +901,15 @@ public class SlantRing : FrameworkElement
     public void RestartFlow()
     {
         if (_flowWait != null) { _flowWait.Stop(); _flowWait = null; }
+        if (_spin)
+        {
+            // the spin is let go once: started over it would jump back to
+            // the mark from wherever the turn had got to
+            if (_parts == null || _spinRunning || _settling) return;
+            _spinRunning = true;
+            BeginAnimation(FlowTimeProperty, new DoubleAnimation(0.0, 86400.0, TimeSpan.FromSeconds(86400.0)));
+            return;
+        }
         if (!_flow || _parts == null) return;
         DoubleAnimation t = new DoubleAnimation(0.0, 86400.0, TimeSpan.FromSeconds(86400.0));
         BeginAnimation(FlowTimeProperty, t);
@@ -908,6 +974,7 @@ public class SlantRing : FrameworkElement
     // like it was dropped. Zero when there is nothing to bring home.
     public int Settle()
     {
+        if (_spin) return SettleSpin();
         if (_parts == null || _moving == 0 || _settling) return 0;
         _settling = true;
         if (_settleMs <= 0)
@@ -923,6 +990,410 @@ public class SlantRing : FrameworkElement
         home.FillBehavior = FillBehavior.HoldEnd;
         BeginAnimation(MotionAmountProperty, home);
         return _settleMs;
+    }
+
+    // --- "spin" -------------------------------------------------------------
+    // The cube is the drawing's own: a centre, the three half edges as they
+    // come out on the screen, and the direction the mark was looked at from,
+    // in the cube's coordinates. World x and z are the two edges of the
+    // horizontal face, y the vertical one, the cube runs from -1 to 1 on each,
+    // and the corner the three faces share is (-1, -1, -1).
+    private bool _spin;
+    private bool _spinRunning;          // the clock has been let go
+    private bool _spinPlan;             // Settle has planned the way home
+    private double _spinOmega = 120.0;  // degrees a second, at speed
+    private double _spinRamp = 0.4;     // seconds to come up to speed
+    private double _spinDir = 1.0;
+    private double _spinSettleMax = 0.6;
+    private double _sTs, _sTh, _sD, _sT, _sM;   // the way home: when, from, how far, how long, the slope
+    private double _pinned = double.NaN;
+    private Point _cubeO;
+    private Vector _cubeX, _cubeY, _cubeZ;
+    private double _viewX, _viewY, _viewZ;
+    private Brush _brushX, _brushY, _brushZ;
+    private Pen _penX, _penY, _penZ;
+    private readonly Point[] _corner = new Point[8];
+
+    // The six faces as corners of the cube (bit 0 is x, bit 1 y, bit 2 z, set
+    // for +1) and their normals. The order is the drawing's: the face on the
+    // left first, the one on the right, the horizontal one last, so the edges
+    // where they meet come out as they do in the mark.
+    private static readonly int[][] CubeFaces =
+    {
+        new int[] { 0, 1, 3, 2 }, new int[] { 4, 5, 7, 6 },   // z = -1, z = +1
+        new int[] { 0, 2, 6, 4 }, new int[] { 1, 3, 7, 5 },   // x = -1, x = +1
+        new int[] { 0, 1, 5, 4 }, new int[] { 2, 3, 7, 6 },   // y = -1, y = +1
+    };
+    private static readonly double[] CubeNx = { 0, 0, -1, 1, 0, 0 };
+    private static readonly double[] CubeNy = { 0, 0, 0, 0, -1, 1 };
+    private static readonly double[] CubeNz = { -1, 1, 0, 0, 0, 0 };
+
+    public bool IsSpin { get { return _spin; } }
+
+    // One shape and nothing else: a GeometryDrawing, perhaps inside groups that
+    // hold only it, with what those groups apply folded into one matrix. A
+    // group that fades, masks or clips is not plain paint, and is refused.
+    private static GeometryDrawing OneShape(Drawing d, out Matrix m)
+    {
+        m = Matrix.Identity;
+        while (d != null)
+        {
+            GeometryDrawing gd = d as GeometryDrawing;
+            if (gd != null) return gd;
+            DrawingGroup g = d as DrawingGroup;
+            if (g == null || g.Children.Count != 1) return null;
+            if (g.Opacity < 0.999 || g.OpacityMask != null || g.ClipGeometry != null) return null;
+            if (g.Transform != null) m = Matrix.Multiply(g.Transform.Value, m);
+            d = g.Children[0];
+        }
+        return null;
+    }
+
+    // The corners of a shape made of straight sides, in order round it. Points
+    // closer than a hundredth of the shape's size are one corner (an exporter
+    // leaves slivers like that where two sides meet), and a point on the line
+    // between its neighbours is no corner at all.
+    private static Point[] Corners(GeometryDrawing gd, Matrix m)
+    {
+        if (gd == null || gd.Geometry == null) return null;
+        PathGeometry flat = gd.Geometry.GetFlattenedPathGeometry();
+        if (flat.Figures.Count != 1) return null;
+        PathFigure f = flat.Figures[0];
+        List<Point> pts = new List<Point>();
+        pts.Add(f.StartPoint);
+        foreach (PathSegment seg in f.Segments)
+        {
+            PolyLineSegment pl = seg as PolyLineSegment;
+            if (pl != null) { foreach (Point q in pl.Points) pts.Add(q); continue; }
+            LineSegment ls = seg as LineSegment;
+            if (ls != null) { pts.Add(ls.Point); continue; }
+            return null;
+        }
+        Matrix ft = flat.Transform != null ? flat.Transform.Value : Matrix.Identity;
+        Rect b = Rect.Empty;
+        for (int i = 0; i < pts.Count; i++)
+        {
+            pts[i] = m.Transform(ft.Transform(pts[i]));
+            b.Union(pts[i]);
+        }
+        if (b.IsEmpty) return null;
+        double eps = 0.01 * Math.Max(b.Width, b.Height);
+        List<Point> c = new List<Point>();
+        foreach (Point p in pts)
+            if (c.Count == 0 || (p - c[c.Count - 1]).Length > eps) c.Add(p);
+        while (c.Count > 1 && (c[0] - c[c.Count - 1]).Length <= eps) c.RemoveAt(c.Count - 1);
+        bool again = true;
+        while (again && c.Count > 3)
+        {
+            again = false;
+            for (int i = 0; i < c.Count; i++)
+            {
+                Vector u = c[i] - c[(i + c.Count - 1) % c.Count];
+                Vector v = c[(i + 1) % c.Count] - c[i];
+                double s = Vector.CrossProduct(u, v) / (u.Length * v.Length);
+                if (Math.Abs(s) < 0.02 && u * v > 0) { c.RemoveAt(i); again = true; break; }
+            }
+        }
+        return c.ToArray();
+    }
+
+    private static int Nearest(Point[] q, Point to)
+    {
+        int k = -1;
+        double best = double.MaxValue;
+        for (int i = 0; i < q.Length; i++)
+        {
+            double d = (q[i] - to).Length;
+            if (d < best) { best = d; k = i; }
+        }
+        return k;
+    }
+
+    // A side face: the shared corner, the corner along the horizontal edge
+    // 'e', and the vertical edge, which is what this reads off it.
+    private static bool SideEdge(Point[] q, Point p, Vector e, double tol, out Vector up)
+    {
+        up = new Vector();
+        int k = Nearest(q, p);
+        if (k < 0 || (q[k] - p).Length > tol) return false;
+        Point n1 = q[(k + 1) % 4], n2 = q[(k + 3) % 4], far = q[(k + 2) % 4];
+        Point along = p + e;
+        Point other;
+        if ((n1 - along).Length <= tol) other = n2;
+        else if ((n2 - along).Length <= tol) other = n1;
+        else return false;
+        up = other - p;
+        return (far - (p + e + up)).Length <= tol;
+    }
+
+    // Three faces of four corners each round one corner under the hub, one of
+    // them horizontal (its middle on the vertical through the hub) and one
+    // either side of it: a cube. Its edges come off the faces, and the
+    // direction it was seen from is the one the drawing flattens away (the
+    // product of the projection's two rows), turned to the side the three
+    // faces look at. Anything else is not a cube, and stays as it is.
+    private bool BuildCube(Part[] parts, int hub)
+    {
+        if (parts == null || parts.Length != 4 || hub < 0) return false;
+        Point hc = Centroid(parts[hub].Art);
+        Point[][] quad = new Point[3][];
+        GeometryDrawing[] gds = new GeometryDrawing[3];
+        int n = 0;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (i == hub) continue;
+            Matrix m;
+            GeometryDrawing gd = OneShape(parts[i].Art, out m);
+            if (gd == null || gd.Brush == null) return false;
+            Point[] q = Corners(gd, m);
+            if (q == null || q.Length != 4) return false;
+            quad[n] = q;
+            gds[n] = gd;
+            n++;
+        }
+        Rect all = Rect.Empty;
+        Point[] mid = new Point[3];
+        for (int k = 0; k < 3; k++)
+        {
+            double sx = 0, sy = 0;
+            foreach (Point p in quad[k]) { all.Union(p); sx += p.X; sy += p.Y; }
+            mid[k] = new Point(sx / 4.0, sy / 4.0);
+        }
+        double size = Math.Max(all.Width, all.Height);
+        if (!(size > 0)) return false;
+        double tol = 0.03 * size;
+
+        int h = -1;
+        double best = double.MaxValue;
+        for (int k = 0; k < 3; k++)
+        {
+            double dx = Math.Abs(mid[k].X - hc.X);
+            if (dx < best) { best = dx; h = k; }
+        }
+        if (best > 0.04 * size) return false;
+        int l = -1, r = -1;
+        for (int k = 0; k < 3; k++)
+        {
+            if (k == h) continue;
+            if (mid[k].X < hc.X - 0.1 * size) l = k;
+            else if (mid[k].X > hc.X + 0.1 * size) r = k;
+        }
+        if (l < 0 || r < 0) return false;
+
+        int pi = Nearest(quad[h], hc);
+        Point P = quad[h][pi];
+        if ((P - hc).Length > 0.08 * size) return false;
+        Point n1 = quad[h][(pi + 1) % 4], n2 = quad[h][(pi + 3) % 4], Q = quad[h][(pi + 2) % 4];
+        Vector a = (n1.X < n2.X ? n1 : n2) - P;
+        Vector b = (n1.X < n2.X ? n2 : n1) - P;
+        if ((Q - (P + a + b)).Length > tol) return false;
+        Vector c1, c2;
+        if (!SideEdge(quad[l], P, a, tol, out c1) || !SideEdge(quad[r], P, b, tol, out c2)) return false;
+        if ((c1 - c2).Length > tol) return false;
+        Vector c = (c1 + c2) / 2.0;
+
+        double vx = c.X * b.Y - b.X * c.Y;
+        double vy = b.X * a.Y - a.X * b.Y;
+        double vz = a.X * c.Y - c.X * a.Y;
+        double vl = Math.Sqrt(vx * vx + vy * vy + vz * vz);
+        if (vl < 1e-9) return false;
+        vx /= vl; vy /= vl; vz /= vl;
+        if (vx + vy + vz > 0) { vx = -vx; vy = -vy; vz = -vz; }
+        if (vx > -0.05 || vy > -0.05 || vz > -0.05) return false;
+
+        _cubeX = a / 2.0;
+        _cubeY = c / 2.0;
+        _cubeZ = b / 2.0;
+        _cubeO = P + (a + b + c) / 2.0;
+        _viewX = vx; _viewY = vy; _viewZ = vz;
+        // z = -1 is the face along a, on the left; x = -1 the one along b
+        _brushZ = gds[l].Brush; _penZ = gds[l].Pen;
+        _brushX = gds[r].Brush; _penX = gds[r].Pen;
+        _brushY = gds[h].Brush; _penY = gds[h].Pen;
+        return true;
+    }
+
+    // The turn with nothing asked of it: from rest, up to speed along a
+    // smoothstep of the speed (so the speed and its change both start from
+    // nothing), then on at speed. In degrees, from 0.
+    private double SpinRun(double t)
+    {
+        if (t <= 0) return 0.0;
+        double tr = _spinRamp;
+        if (tr <= 1e-6) return _spinOmega * t;
+        if (t < tr)
+        {
+            double u = t / tr;
+            return _spinOmega * tr * (u * u * u - 0.5 * u * u * u * u);
+        }
+        return _spinOmega * (t - 0.5 * tr);
+    }
+
+    private double SpinSpeed(double t)
+    {
+        if (t <= 0) return 0.0;
+        double tr = _spinRamp;
+        if (tr <= 1e-6 || t >= tr) return _spinOmega;
+        double u = t / tr;
+        return _spinOmega * u * u * (3.0 - 2.0 * u);
+    }
+
+    // The way home. The next half turn ahead, never one behind; reached on a
+    // cubic that starts at the speed the cube has and ends at none. When there
+    // is time it brakes evenly (a slope of 2, the speed falling in a straight
+    // line); when the half turn is further than that in the time allowed, the
+    // slope is lower and the cube first gains a little speed. Any slope from 0
+    // to 3 keeps the angle from ever going back, and this one is at most 2.
+    private static void PlanSettle(double th, double w, double maxT,
+                                   out double dist, out double dur, out double slope)
+    {
+        double target = Math.Ceiling(th / 180.0 - 1e-9) * 180.0;
+        dist = target - th;
+        dur = 0; slope = 0;
+        if (dist < 1e-6) { dist = 0; return; }
+        if (maxT <= 0) return;
+        dur = w > 1e-6 ? Math.Min(maxT, 2.0 * dist / w) : maxT;
+        slope = w * dur / dist;
+    }
+
+    private static double Home(double u, double slope)
+    {
+        if (u <= 0) return 0;
+        if (u >= 1) return 1;
+        return slope * (u * u * u - 2 * u * u + u) + (3 * u * u - 2 * u * u * u);
+    }
+
+    private static double SpinAt(double t, double run, bool plan, double ts, double th, double dist, double dur, double slope)
+    {
+        if (!plan || t < ts) return run;
+        if (dur <= 0 || t >= ts + dur) return th + dist;
+        return th + dist * Home((t - ts) / dur, slope);
+    }
+
+    private double SpinAngleAt(double t)
+    {
+        if (!double.IsNaN(_pinned)) return _pinned;
+        if (!_spinRunning) return 0.0;
+        return SpinAt(t, SpinRun(t), _spinPlan, _sTs, _sTh, _sD, _sT, _sM);
+    }
+
+    private bool SpinRestAt(double t)
+    {
+        if (!double.IsNaN(_pinned)) return false;
+        return !_spinRunning || (_spinPlan && t >= _sTs + _sT);
+    }
+
+    // where the turn is now, in degrees, and whether the mark itself is drawn
+    public double SpinAngle { get { return _spin ? SpinAngleAt(FlowTime) : 0.0; } }
+    public bool SpinAtRest { get { return !_spin || SpinRestAt(FlowTime); } }
+
+    // For a picture or a test: the cube held at an angle, drawn as the model
+    // even at 0. NaN gives the drawing back to the clock.
+    public void Pin(double degrees)
+    {
+        _pinned = degrees;
+        InvalidateVisual();
+    }
+
+    private int SettleSpin()
+    {
+        if (_parts == null || _settling) return 0;
+        _settling = true;
+        if (_flowWait != null) { _flowWait.Stop(); _flowWait = null; }
+        if (!_spinRunning) return 0;
+        double t = FlowTime;
+        double th = SpinRun(t);
+        double dist, dur, slope;
+        PlanSettle(th, SpinSpeed(t), _spinSettleMax, out dist, out dur, out slope);
+        _sTs = t; _sTh = th; _sD = dist; _sT = dur; _sM = slope;
+        _spinPlan = true;
+        return (int)Math.Ceiling(dur * 1000.0 - 1e-6);
+    }
+
+    // For a test: the angle sampled every 'step' seconds from 0 to 'to', with
+    // Settle asked at 'settleAt' (negative: never). The largest step, the
+    // smallest, the last angle, the angle when Settle was asked, how long the
+    // way home takes in ms, and the time of the largest step.
+    public double[] SpinSteps(double to, double step, double settleAt)
+    {
+        double[] r = new double[6];
+        if (!_spin || step <= 0) return r;
+        bool plan = settleAt >= 0;
+        double th = 0, dist = 0, dur = 0, slope = 0;
+        if (plan)
+        {
+            th = SpinRun(settleAt);
+            PlanSettle(th, SpinSpeed(settleAt), _spinSettleMax, out dist, out dur, out slope);
+        }
+        double prev = 0, most = 0, least = double.MaxValue, when = 0;
+        int n = (int)Math.Floor(to / step + 1e-9);
+        for (int i = 1; i <= n; i++)
+        {
+            double t = i * step;
+            double a = SpinAt(t, SpinRun(t), plan, settleAt, th, dist, dur, slope);
+            double d = a - prev;
+            if (d > most) { most = d; when = t; }
+            if (d < least) least = d;
+            prev = a;
+        }
+        r[0] = most; r[1] = n > 0 ? least : 0; r[2] = prev; r[3] = th; r[4] = dur * 1000.0; r[5] = when;
+        return r;
+    }
+
+    private void DrawSpin(DrawingContext dc)
+    {
+        double t = FlowTime;
+        if (SpinRestAt(t))
+        {
+            // the mark itself, before the turn and once it is home
+            for (int i = 0; i < _parts.Length; i++)
+            {
+                if (_hasInner) dc.PushTransform(_innerTransform);
+                dc.DrawDrawing(_parts[i].Art);
+                if (_hasInner) dc.Pop();
+            }
+            return;
+        }
+        double r = _spinDir * SpinAngleAt(t) * Math.PI / 180.0;
+        double co = Math.Cos(r), si = Math.Sin(r);
+        if (_hasInner) dc.PushTransform(_innerTransform);
+        for (int k = 0; k < 8; k++)
+        {
+            double x = (k & 1) != 0 ? 1.0 : -1.0;
+            double y = (k & 2) != 0 ? 1.0 : -1.0;
+            double z = (k & 4) != 0 ? 1.0 : -1.0;
+            double xr = x * co + z * si, zr = -x * si + z * co;
+            _corner[k] = _cubeO + _cubeX * xr + _cubeY * y + _cubeZ * zr;
+        }
+        for (int f = 0; f < 6; f++)
+        {
+            double nx = CubeNx[f], nz = CubeNz[f];
+            double rx = nx * co + nz * si, rz = -nx * si + nz * co;
+            // only the faces turned towards the eye; one seen edge on is
+            // left out with the ones turned away
+            if (rx * _viewX + CubeNy[f] * _viewY + rz * _viewZ <= 1e-4) continue;
+            Brush b = f < 2 ? _brushZ : (f < 4 ? _brushX : _brushY);
+            Pen p = f < 2 ? _penZ : (f < 4 ? _penX : _penY);
+            int[] q = CubeFaces[f];
+            StreamGeometry g = new StreamGeometry();
+            using (StreamGeometryContext c = g.Open())
+            {
+                c.BeginFigure(_corner[q[0]], true, true);
+                c.LineTo(_corner[q[1]], true, false);
+                c.LineTo(_corner[q[2]], true, false);
+                c.LineTo(_corner[q[3]], true, false);
+            }
+            g.Freeze();
+            dc.DrawGeometry(b, p, g);
+        }
+        if (_hasInner) dc.Pop();
+        // the disc on top, where it always is
+        if (_hub >= 0)
+        {
+            if (_hasInner) dc.PushTransform(_innerTransform);
+            dc.DrawDrawing(_parts[_hub].Art);
+            if (_hasInner) dc.Pop();
+        }
     }
 }
 
@@ -1250,6 +1721,14 @@ public sealed class SlantSplashCore
     public double[] MarkOffsets() { return OnRing(r => r.Offsets(), new double[0]); }
     public double FlowTime { get { return OnRing(r => r.FlowTime, 0.0); } }
     public double[] MarkFlowSteps(double from, double to, double step) { return OnRing(r => r.FlowSteps(from, to, step), new double[0]); }
+    // "spin": whether the mark was read as a cube, where the turn is, whether
+    // the mark itself is on screen, the turn sampled for a test, and the cube
+    // held at an angle for a picture (NaN lets it go)
+    public bool MarkSpin { get { return OnRing(r => r.IsSpin, false); } }
+    public double SpinAngle { get { return OnRing(r => r.SpinAngle, 0.0); } }
+    public bool SpinAtRest { get { return OnRing(r => r.SpinAtRest, true); } }
+    public double[] MarkSpinSteps(double to, double step, double settleAt) { return OnRing(r => r.SpinSteps(to, step, settleAt), new double[0]); }
+    public void PinSpin(double degrees) { OnRing(r => { r.Pin(degrees); return true; }, false); }
 
     // The brand's entrance from its start, now ("flow"): for a window shown
     // covered while it drew, called at the moment it is uncovered. Queued

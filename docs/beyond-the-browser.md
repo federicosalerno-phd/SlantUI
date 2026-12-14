@@ -356,10 +356,22 @@ land with a slight overshoot, while the hub grows in and a glow comes up
 behind. Then a wave lifts each part in turn every 1.8 seconds, and the whole
 mark floats.
 
+`-Motion spin` is for a mark drawn as a cube in a parallel projection: three
+faces round the corner nearest the eye and a disc over that corner. The cube
+is rebuilt from the drawing and turns about its vertical edge, keeping the
+tilt it was drawn with, so its first frame is the mark itself.
+
+- Only the faces turned towards the eye are drawn, in the mark's own colours,
+  the two side colours alternating, so every half turn it is the mark again.
+- It comes up to speed in 400 ms and turns once every 3 seconds.
+- `Hide()` stops it on the next half turn, never turning back, in 600 ms at
+  most, and the mark itself takes over again.
+- A mark of any other shape gets `flow`.
+
 `-MotionOptions` changes the numbers (`Period`, `Offset`, `Amplitude`,
-`Stagger`, `Still`, `Centre`, `Arrive`, `Settle`, `Curve`). Distances are
-fractions of the mark's height, so a preset fits any mark. `Hide()` brings
-the parts home before the fade.
+`Stagger`, `Still`, `Centre`, `Arrive`, `Settle`, `Curve`, and `Direction`
+for `spin`). Distances are fractions of the mark's height, so a preset fits
+any mark. `Hide()` brings the parts home before the fade.
 
 A window cloaked until it has drawn would play the entrance unseen, and its
 first frames would show the mark whole, then gone, then coming in.
@@ -380,7 +392,7 @@ $splash = Show-SlantSplash -Chrome $chrome -Logo .\brand.svg -ExpectedMs 2400 `
 | `Snapshot(scale)` | what the drawing thread has on screen, as a bitmap |
 | `SetExpected(ms)` | say the pace again, for a wait that learns how long it will take |
 | `Hide([ms])` | the handover: the parts come home, the screen fades, the page is uncovered |
-| `Core.MotionFromNow()` | let a held `flow` entrance go, at the moment the window is uncovered |
+| `Core.MotionFromNow()` | let a held `flow` entrance or `spin` go, at the moment the window is uncovered |
 
 `Snapshot` exists because a `RenderTargetBitmap` of the window leaves out
 what a `HostVisual` draws. `docs/splash.py` lays the two together to make a

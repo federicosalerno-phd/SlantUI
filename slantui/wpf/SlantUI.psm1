@@ -3699,7 +3699,14 @@ function Show-SlantSplash {
                             wave lifts them in turn every 1.8 seconds; a window
                             shown covered passes Wait and calls
                             .Core.MotionFromNow() when it is uncovered, so the
-                            entrance is seen whole and nothing before it). The parts are read
+                            entrance is seen whole and nothing before it), or
+                            'spin' (a mark drawn as a cube, three faces round
+                            a corner and a disc over it, turns about its
+                            vertical axis with the tilt it was drawn with,
+                            from the mark itself, and comes home on the next
+                            half turn; Wait holds it still until
+                            MotionFromNow; a mark of any other shape gets
+                            'flow'). The parts are read
                             off the drawing: its top-level shapes, each moving
                             on the line from the hub (the shape sitting on the
                             middle, which holds still) through its centroid. A
@@ -3719,7 +3726,11 @@ function Show-SlantSplash {
                             Curve ('sine', or 'smooth', which rests a moment
                             at either end of the movement, like a breath), and
                             for 'flow' Wait ($true: nothing of the mark until
-                            .Core.MotionFromNow(), two seconds at most).
+                            .Core.MotionFromNow(), two seconds at most). For
+                            'spin' Period is one turn (3 s), Arrive the time to
+                            come up to speed (400), Settle the most the way
+                            home may take (600), Direction 1 or -1, and Wait
+                            holds the mark still until MotionFromNow.
 
         .EXAMPLE
             $splash = Show-SlantSplash -Chrome $chrome -Logo .\brand.svg -Text 'starting'
@@ -3756,7 +3767,7 @@ function Show-SlantSplash {
         [switch]$Busy,
         [switch]$NoBar,
         [double]$ExpectedMs = 0,
-        [ValidateSet('none', 'breathe', 'pulse', 'flow')][string]$Motion = 'none',
+        [ValidateSet('none', 'breathe', 'pulse', 'flow', 'spin')][string]$Motion = 'none',
         [hashtable]$MotionOptions = @{}
     )
     Initialize-SlantWpf
@@ -3868,7 +3879,7 @@ function Show-SlantSplash {
                     $moto.$k = [double]$MotionOptions[$k]
                 }
             }
-            foreach ($k in @('Centre', 'Arrive', 'Settle')) {
+            foreach ($k in @('Centre', 'Arrive', 'Settle', 'Direction')) {
                 if ($MotionOptions.ContainsKey($k) -and $null -ne $MotionOptions[$k]) {
                     $moto.$k = [int]$MotionOptions[$k]
                 }
