@@ -598,7 +598,7 @@ $w.add_ContentRendered({{
                                   (Get-MarkDiff $still $quarter $cc 2))
             $steps = [ordered]@{{}}
             foreach ($at in @(-1, 0.15, 0.5, 1.0, 1.37, 2.2, 2.9, 4.5)) {{
-                $steps["$at"] = @($sp.Core.MarkSpinSteps(7.0, 0.001, $at))
+                $steps["$at"] = @($sp.Core.MarkSpinSteps(9.0, 0.001, $at))
             }}
             $out.SpinSteps = $steps
             $sp.Core.MotionFromNow()
@@ -610,10 +610,11 @@ $w.add_ContentRendered({{
             $sp.Core.MotionFromNow()
             [System.Threading.Thread]::Sleep(60)
             $s3 = $sp.Core.SpinAngle
-            $homeMs = $sp.Core.Settle()
+            $wait = $sp.Core.Settle()
             $again = $sp.Core.Settle()
-            [System.Threading.Thread]::Sleep($homeMs + 150)
-            $out.SpinRun = @($s1, $s2, $s3, $moving, $homeMs, $again, $sp.Core.SpinAngle, $sp.Core.SpinAtRest)
+            $brake = $sp.Core.SpinHomeMs
+            [System.Threading.Thread]::Sleep([int]$brake + 150)
+            $out.SpinRun = @($s1, $s2, $s3, $moving, $wait, $again, $brake, $sp.Core.SpinAngle, $sp.Core.SpinAtRest)
             $out.SpinHome = Get-MarkDiff $still ($sp.Core.Snapshot(2)) $cc 2
             Close-Splash $sp
 
@@ -703,34 +704,40 @@ def test_the_cube_at_0_and_180_degrees_is_the_mark(motion):
     assert quarter > 500, motion["SpinPictures"]
 
 
-def test_spin_never_jumps_never_turns_back_and_stops_on_a_half_turn(motion):
+def test_spin_never_jumps_never_turns_back_and_never_speeds_up(motion):
     """Sampled every millisecond: at speed a turn in 3 s is 0.12 degrees a
-    millisecond, and no step anywhere, the way home included, is more than
-    half a degree; none goes back. Wherever Settle is asked, the turn ends on
-    a multiple of 180 degrees in no more than 600 ms."""
+    millisecond, and no step anywhere, the braking included, is longer; none
+    goes back. The braking takes no less than 0.4 s, and when it is over the
+    turn stands on a multiple of 180 degrees, the half turn after the one it
+    could not brake for in time."""
     import math
     cruise = motion["SpinSteps"]["-1"]
     assert cruise[0] == pytest.approx(0.12, abs=1e-6), cruise
     for at, (most, least, last, then, took, _) in motion["SpinSteps"].items():
-        assert most < 0.5, (at, most)
+        assert most <= 0.12 + 1e-9, (at, most)
         assert least >= 0, (at, least)
         if at == "-1":
             continue
-        assert 0 < took <= 600, (at, took)
-        assert math.isclose(last % 180, 0, abs_tol=1e-6), (at, last)
+        assert took >= 400 - 1e-6, (at, took)
         assert last >= then, (at, last, then)
-        assert last - then <= 180 + 1e-6, (at, last, then)
+        if float(at) + took / 1000 <= 9.0:
+            assert math.isclose(last % 180, 0, abs_tol=1e-6), (at, last)
+            assert last - then <= 180 + 0.12 * 400 / 2 + 1e-6, (at, last, then)
+    # at speed the braking is over within the time of a half turn and a bit
+    assert motion["SpinSteps"]["2.2"][4] <= 2 * (180 + 24) / 120 * 1000 + 1e-6
 
 
-def test_spin_turns_while_this_thread_is_held_down_and_comes_home(motion):
+def test_spin_turns_while_this_thread_is_held_down_and_lands_on_the_mark(motion):
     """The clock is on the drawing thread: the angle grows while this one
-    sleeps, and a second MotionFromNow does not start it over. Settle says how
-    long the way home takes, once, and then it is the mark again."""
+    sleeps, and a second MotionFromNow does not start it over. Settle asks
+    Hide for no wait at all, so the fade starts as the load ends; the cube
+    brakes inside it and, given the time, is the mark again."""
     import math
-    s1, s2, s3, rest_while, home, again, last, rest = motion["SpinRun"]
+    s1, s2, s3, rest_while, wait, again, brake, last, rest = motion["SpinRun"]
     assert 0 < s1 < s2 <= s3, motion["SpinRun"]
     assert rest_while is False
-    assert 0 < home <= 600 and again == 0, motion["SpinRun"]
+    assert wait == 0 and again == 0, motion["SpinRun"]
+    assert 0 < brake <= 3500, motion["SpinRun"]
     assert math.isclose(last % 180, 0, abs_tol=1e-6) and last >= s3, motion["SpinRun"]
     assert rest is True
     assert motion["SpinHome"] == 0

@@ -3703,15 +3703,17 @@ function Show-SlantSplash {
                             'spin' (a mark drawn as a cube, three faces round
                             a corner and a disc over it, turns about its
                             vertical axis with the tilt it was drawn with,
-                            from the mark itself, and comes home on the next
-                            half turn; Wait holds it still until
+                            from the mark itself; Wait holds it still until
                             MotionFromNow; a mark of any other shape gets
                             'flow'). The parts are read
                             off the drawing: its top-level shapes, each moving
                             on the line from the hub (the shape sitting on the
                             middle, which holds still) through its centroid. A
                             raster has no parts and stands still. Hide brings
-                            the parts home before the fade.
+                            the parts home before the fade, except for 'spin':
+                            there the fade starts at once and the cube brakes
+                            inside it, never faster than it was going, towards
+                            a half turn ahead, where it is the mark again.
         .PARAMETER MotionOptions  The numbers of the preset, all optional:
                             Period (seconds, 2.4), Offset and Amplitude
                             (fractions of the mark's height, 0.0335 each, so
@@ -3728,9 +3730,9 @@ function Show-SlantSplash {
                             for 'flow' Wait ($true: nothing of the mark until
                             .Core.MotionFromNow(), two seconds at most). For
                             'spin' Period is one turn (3 s), Arrive the time to
-                            come up to speed (400), Settle the most the way
-                            home may take (600), Direction 1 or -1, and Wait
-                            holds the mark still until MotionFromNow.
+                            come up to speed (400), Direction 1 or -1, and Wait
+                            holds the mark still until MotionFromNow; Settle
+                            is not read, because nothing waits for it.
 
         .EXAMPLE
             $splash = Show-SlantSplash -Chrome $chrome -Logo .\brand.svg -Text 'starting'

@@ -364,14 +364,16 @@ tilt it was drawn with, so its first frame is the mark itself.
 - Only the faces turned towards the eye are drawn, in the mark's own colours,
   the two side colours alternating, so every half turn it is the mark again.
 - It comes up to speed in 400 ms and turns once every 3 seconds.
-- `Hide()` stops it on the next half turn, never turning back, in 600 ms at
-  most, and the mark itself takes over again.
+- `Hide()` does not wait for it: the fade starts at once, and inside it the
+  cube brakes evenly towards a half turn ahead, never faster than it was going
+  and never back. Landed while it can still be seen, it is the mark again.
 - A mark of any other shape gets `flow`.
 
 `-MotionOptions` changes the numbers (`Period`, `Offset`, `Amplitude`,
 `Stagger`, `Still`, `Centre`, `Arrive`, `Settle`, `Curve`, and `Direction`
 for `spin`). Distances are fractions of the mark's height, so a preset fits
-any mark. `Hide()` brings the parts home before the fade.
+any mark. `Hide()` brings the parts of the other presets home before the
+fade.
 
 A window cloaked until it has drawn would play the entrance unseen, and its
 first frames would show the mark whole, then gone, then coming in.
