@@ -358,15 +358,18 @@ mark floats.
 
 `-Motion spin` is for a mark drawn as a cube in a parallel projection: three
 faces round the corner nearest the eye and a disc over that corner. The cube
-is rebuilt from the drawing and turns about its vertical edge, keeping the
+is rebuilt from the drawing and turns about its vertical axis, keeping the
 tilt it was drawn with, so its first frame is the mark itself.
 
 - Only the faces turned towards the eye are drawn, in the mark's own colours,
-  the two side colours alternating, so every half turn it is the mark again.
+  the two side colours alternating.
+- The disc rides on the shared corner like a ball, round the ellipse the
+  corners of the horizontal face run on, so the picture is the mark again
+  every whole turn.
 - It comes up to speed in 400 ms and turns once every 3 seconds.
 - `Hide()` does not wait for it: the fade starts at once, and inside it the
-  cube brakes evenly towards a half turn ahead, never faster than it was going
-  and never back. Landed while it can still be seen, it is the mark again.
+  cube slows to a stop in a second, never faster than it was going and never
+  back.
 - A mark of any other shape gets `flow`.
 
 `-MotionOptions` changes the numbers (`Period`, `Offset`, `Amplitude`,

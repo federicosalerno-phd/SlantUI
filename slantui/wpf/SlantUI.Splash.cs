@@ -93,19 +93,21 @@ using System.Windows.Threading;
 // drawn as a cube in a parallel projection (an isometric one, for instance):
 // three faces round the corner nearest the eye, and a disc over that corner.
 // The cube is rebuilt from the drawing, its edges read off the three faces, so
-// at angle 0 its picture is the mark itself; it turns about the edge that is
-// vertical on the screen, keeping the tilt it was drawn with, and only the
-// faces turned towards the eye are drawn. The faces either side alternate the
-// two colours of the side faces, so every half turn the picture is the mark
-// again, and the horizontal face keeps its own. The disc stays put, on top.
-// Before the clock is let go and once the cube has come home the mark itself
-// is drawn, not the model. It comes up to speed in Arrive (400 ms) and turns
-// once every Period (3 s) the way Direction says. The end costs no time: this
-// preset is the one whose Settle asks Hide for no wait, so the fade starts at
-// once, and while it fades the cube brakes evenly towards a half turn ahead,
-// never faster than it was going and never back. If it gets there while it can
-// still be seen it stops on the mark; if not, it is fading anyway. A mark that
-// is not three faces and a disc gets "flow".
+// at angle 0 its picture is the mark itself; it turns about its own vertical
+// axis, which runs up the middle of the drawing, keeping the tilt it was drawn
+// with, and only the faces turned towards the eye are drawn. The faces either
+// side alternate the two colours of the side faces, and the horizontal face
+// keeps its own. The
+// disc is a ball fixed to the corner the three faces share: it turns with that
+// corner, round the ellipse the corners of the horizontal face run on, flat and
+// drawn over the cube, so the picture is the mark again every whole turn.
+// Before the clock is let go the mark itself is drawn, not the model. It comes
+// up to speed in Arrive (400 ms) and turns once every Period (3 s) the way
+// Direction says. The end costs no time: this preset is the one whose Settle
+// asks Hide for no wait, so the fade starts at once, and inside it the cube
+// slows to a stop in a second, the speed falling as it rose, never faster than
+// it was going and never back. A mark that is not three faces and a disc gets
+// "flow".
 //
 // A part is one top-level shape of the drawing; a group holding a single
 // thing is opened up until there is more than one thing inside. Its line runs
@@ -1006,10 +1008,10 @@ public class SlantRing : FrameworkElement
     private double _spinOmega = 120.0;  // degrees a second, at speed
     private double _spinRamp = 0.4;     // seconds to come up to speed
     private double _spinDir = 1.0;
-    private double _sTs, _sTh, _sD, _sT, _sM;   // the way home: when, from, how far, how long, the slope
-    // the least braking time: a half turn closer than that is passed by and
-    // the one after it is the goal, so the cube never brakes harder than this
-    private const double SpinBrake = 0.4;
+    private double _sTs, _sTh, _sW, _sT;   // the brake: when, from what angle, at what speed, how long
+    // seconds to stop, from whatever speed it has
+    private const double SpinBrake = 1.0;
+    private Point _cubeP;                  // where the shared corner is drawn at angle 0
     private double _pinned = double.NaN;
     private Point _cubeO;
     private Vector _cubeX, _cubeY, _cubeZ;
@@ -1209,6 +1211,7 @@ public class SlantRing : FrameworkElement
         _cubeY = c / 2.0;
         _cubeZ = b / 2.0;
         _cubeO = P + (a + b + c) / 2.0;
+        _cubeP = P;
         _viewX = vx; _viewY = vy; _viewZ = vz;
         // z = -1 is the face along a, on the left; x = -1 the one along b
         _brushZ = gds[l].Brush; _penZ = gds[l].Pen;
@@ -1242,56 +1245,34 @@ public class SlantRing : FrameworkElement
         return _spinOmega * u * u * (3.0 - 2.0 * u);
     }
 
-    // The way home, while the screen fades. The goal is the first half turn
-    // ahead that the cube can reach braking evenly from the speed it has in no
-    // less than SpinBrake; it gets there on a cubic with a slope of 2, which is
-    // that even braking: the speed falls in a straight line from what it was to
-    // none, so it is never faster than it was and the angle never goes back. It
-    // takes as long as it takes: Hide does not wait for it.
-    private static void PlanSettle(double th, double w,
-                                   out double dist, out double dur, out double slope)
-    {
-        dist = 0; dur = 0; slope = 0;
-        if (w <= 1e-6)
-        {
-            // standing still: on the mark, or (not met in practice) a crawl to it
-            double tg = Math.Ceiling(th / 180.0 - 1e-9) * 180.0;
-            if (tg - th < 1e-6) return;
-            dist = tg - th; dur = 1e6;
-            return;
-        }
-        double least = w * SpinBrake / 2.0;
-        double target = Math.Ceiling((th + least) / 180.0 - 1e-9) * 180.0;
-        dist = target - th;
-        dur = 2.0 * dist / w;
-        slope = 2.0;
-    }
-
-    private static double Home(double u, double slope)
-    {
-        if (u <= 0) return 0;
-        if (u >= 1) return 1;
-        return slope * (u * u * u - 2 * u * u + u) + (3 * u * u - 2 * u * u * u);
-    }
-
-    private static double SpinAt(double t, double run, bool plan, double ts, double th, double dist, double dur, double slope)
+    // The brake, while the screen fades: the speed falls from what it was to
+    // none along the same smoothstep it rose by, so neither end has a jolt, it
+    // is never faster than it was and the angle never goes back. It aims at no
+    // pose and takes SpinBrake whatever the speed: Hide does not wait for it.
+    // The angle travelled is w T (u - u^3 + u^4 / 2) at u = (t - ts) / T,
+    // half of w T by the end.
+    private static double SpinAt(double t, double run, bool plan, double ts, double th, double w, double dur)
     {
         if (!plan || t < ts) return run;
-        if (dur <= 0 || t >= ts + dur) return th + dist;
-        return th + dist * Home((t - ts) / dur, slope);
+        if (dur <= 0) return th;
+        double u = (t - ts) / dur;
+        if (u >= 1) u = 1;
+        return th + w * dur * (u - u * u * u + 0.5 * u * u * u * u);
     }
 
     private double SpinAngleAt(double t)
     {
         if (!double.IsNaN(_pinned)) return _pinned;
         if (!_spinRunning) return 0.0;
-        return SpinAt(t, SpinRun(t), _spinPlan, _sTs, _sTh, _sD, _sT, _sM);
+        return SpinAt(t, SpinRun(t), _spinPlan, _sTs, _sTh, _sW, _sT);
     }
 
+    // the mark itself is drawn only before the clock is let go: once it has
+    // turned, the cube stops wherever the brake leaves it, ball and all
     private bool SpinRestAt(double t)
     {
         if (!double.IsNaN(_pinned)) return false;
-        return !_spinRunning || (_spinPlan && t >= _sTs + _sT);
+        return !_spinRunning;
     }
 
     // where the turn is now, in degrees, and whether the mark itself is drawn
@@ -1315,15 +1296,12 @@ public class SlantRing : FrameworkElement
         if (_flowWait != null) { _flowWait.Stop(); _flowWait = null; }
         if (!_spinRunning) return 0;
         double t = FlowTime;
-        double th = SpinRun(t);
-        double dist, dur, slope;
-        PlanSettle(th, SpinSpeed(t), out dist, out dur, out slope);
-        _sTs = t; _sTh = th; _sD = dist; _sT = dur; _sM = slope;
+        _sTs = t; _sTh = SpinRun(t); _sW = SpinSpeed(t); _sT = SpinBrake;
         _spinPlan = true;
         return 0;
     }
 
-    // How many ms of braking are left, for a test that wants to see it land.
+    // How many ms of braking are left, for a test that wants to see it stop.
     public double SpinHomeMs
     {
         get
@@ -1342,18 +1320,14 @@ public class SlantRing : FrameworkElement
         double[] r = new double[6];
         if (!_spin || step <= 0) return r;
         bool plan = settleAt >= 0;
-        double th = 0, dist = 0, dur = 0, slope = 0;
-        if (plan)
-        {
-            th = SpinRun(settleAt);
-            PlanSettle(th, SpinSpeed(settleAt), out dist, out dur, out slope);
-        }
+        double th = 0, w = 0, dur = 0;
+        if (plan) { th = SpinRun(settleAt); w = SpinSpeed(settleAt); dur = SpinBrake; }
         double prev = 0, most = 0, least = double.MaxValue, when = 0;
         int n = (int)Math.Floor(to / step + 1e-9);
         for (int i = 1; i <= n; i++)
         {
             double t = i * step;
-            double a = SpinAt(t, SpinRun(t), plan, settleAt, th, dist, dur, slope);
+            double a = SpinAt(t, SpinRun(t), plan, settleAt, th, w, dur);
             double d = a - prev;
             if (d > most) { most = d; when = t; }
             if (d < least) least = d;
@@ -1368,7 +1342,7 @@ public class SlantRing : FrameworkElement
         double t = FlowTime;
         if (SpinRestAt(t))
         {
-            // the mark itself, before the turn and once it is home
+            // the mark itself, before the turn
             for (int i = 0; i < _parts.Length; i++)
             {
                 if (_hasInner) dc.PushTransform(_innerTransform);
@@ -1409,14 +1383,47 @@ public class SlantRing : FrameworkElement
             g.Freeze();
             dc.DrawGeometry(b, p, g);
         }
-        if (_hasInner) dc.Pop();
-        // the disc on top, where it always is
+        // The ball on top, on the shared corner wherever it has turned to: the
+        // disc itself, moved by as much as the corner has moved from where it
+        // was at angle 0, so at 0 it is exactly where the mark has it.
         if (_hub >= 0)
         {
-            if (_hasInner) dc.PushTransform(_innerTransform);
+            Vector moved = _corner[0] - _cubeP;
+            bool shift = moved.Length > 1e-9;
+            if (shift)
+            {
+                TranslateTransform tt = new TranslateTransform(moved.X, moved.Y);
+                tt.Freeze();
+                dc.PushTransform(tt);
+            }
             dc.DrawDrawing(_parts[_hub].Art);
-            if (_hasInner) dc.Pop();
+            if (shift) dc.Pop();
         }
+        if (_hasInner) dc.Pop();
+    }
+
+    // Where the ball is now, in the mark's own units, for a test or a picture.
+    public Point SpinBall
+    {
+        get
+        {
+            if (!_spin) return new Point(double.NaN, double.NaN);
+            double r = _spinDir * SpinAngleAt(FlowTime) * Math.PI / 180.0;
+            double co = Math.Cos(r), si = Math.Sin(r);
+            Point p = _cubeO + _cubeX * (-co - si) - _cubeY + _cubeZ * (si - co);
+            return _hasInner ? _innerTransform.Value.Transform(p) : p;
+        }
+    }
+
+    // The corners of the horizontal face at angle 0, in the same units, so a
+    // test can see the ball go from one to the next.
+    public Point[] SpinFloor()
+    {
+        if (!_spin) return new Point[0];
+        Point[] q = { _cubeO - _cubeX - _cubeY - _cubeZ, _cubeO + _cubeX - _cubeY - _cubeZ,
+                      _cubeO + _cubeX - _cubeY + _cubeZ, _cubeO - _cubeX - _cubeY + _cubeZ };
+        if (_hasInner) for (int i = 0; i < q.Length; i++) q[i] = _innerTransform.Value.Transform(q[i]);
+        return q;
     }
 }
 
@@ -1752,6 +1759,8 @@ public sealed class SlantSplashCore
     public bool SpinAtRest { get { return OnRing(r => r.SpinAtRest, true); } }
     public double[] MarkSpinSteps(double to, double step, double settleAt) { return OnRing(r => r.SpinSteps(to, step, settleAt), new double[0]); }
     public double SpinHomeMs { get { return OnRing(r => r.SpinHomeMs, 0.0); } }
+    public Point SpinBall { get { return OnRing(r => r.SpinBall, new Point(double.NaN, double.NaN)); } }
+    public Point[] SpinFloor() { return OnRing(r => r.SpinFloor(), new Point[0]); }
     public void PinSpin(double degrees) { OnRing(r => { r.Pin(degrees); return true; }, false); }
 
     // The brand's entrance from its start, now ("flow"): for a window shown

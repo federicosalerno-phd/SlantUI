@@ -3703,7 +3703,8 @@ function Show-SlantSplash {
                             'spin' (a mark drawn as a cube, three faces round
                             a corner and a disc over it, turns about its
                             vertical axis with the tilt it was drawn with,
-                            from the mark itself; Wait holds it still until
+                            from the mark itself, the disc riding on that
+                            corner like a ball; Wait holds it still until
                             MotionFromNow; a mark of any other shape gets
                             'flow'). The parts are read
                             off the drawing: its top-level shapes, each moving
@@ -3711,9 +3712,9 @@ function Show-SlantSplash {
                             middle, which holds still) through its centroid. A
                             raster has no parts and stands still. Hide brings
                             the parts home before the fade, except for 'spin':
-                            there the fade starts at once and the cube brakes
-                            inside it, never faster than it was going, towards
-                            a half turn ahead, where it is the mark again.
+                            there the fade starts at once and the cube slows
+                            to a stop inside it, in a second, never faster than
+                            it was going and never back.
         .PARAMETER MotionOptions  The numbers of the preset, all optional:
                             Period (seconds, 2.4), Offset and Amplitude
                             (fractions of the mark's height, 0.0335 each, so

@@ -591,11 +591,18 @@ $w.add_ContentRendered({{
             $cc = $sp.Core.RingCentre
             $still = $sp.Core.Snapshot(2)
             $sp.Core.PinSpin(0); $zero = $sp.Core.Snapshot(2)
+            $sp.Core.PinSpin(360); $full = $sp.Core.Snapshot(2)
             $sp.Core.PinSpin(180); $half = $sp.Core.Snapshot(2)
             $sp.Core.PinSpin(90); $quarter = $sp.Core.Snapshot(2)
+            $balls = @()
+            foreach ($a in @(0, 45, 90, 180, 270, 360)) {{
+                $sp.Core.PinSpin($a); $b = $sp.Core.SpinBall; $balls += ,@($a, $b.X, $b.Y)
+            }}
             $sp.Core.PinSpin([double]::NaN)
-            $out.SpinPictures = @((Get-MarkDiff $still $zero $cc 2), (Get-MarkDiff $still $half $cc 2),
-                                  (Get-MarkDiff $still $quarter $cc 2))
+            $out.SpinBalls = $balls
+            $out.SpinFloor = @($sp.Core.SpinFloor() | ForEach-Object {{ ,@($_.X, $_.Y) }})
+            $out.SpinPictures = @((Get-MarkDiff $still $zero $cc 2), (Get-MarkDiff $still $full $cc 2),
+                                  (Get-MarkDiff $still $half $cc 2), (Get-MarkDiff $still $quarter $cc 2))
             $steps = [ordered]@{{}}
             foreach ($at in @(-1, 0.15, 0.5, 1.0, 1.37, 2.2, 2.9, 4.5)) {{
                 $steps["$at"] = @($sp.Core.MarkSpinSteps(9.0, 0.001, $at))
@@ -614,8 +621,9 @@ $w.add_ContentRendered({{
             $again = $sp.Core.Settle()
             $brake = $sp.Core.SpinHomeMs
             [System.Threading.Thread]::Sleep([int]$brake + 150)
-            $out.SpinRun = @($s1, $s2, $s3, $moving, $wait, $again, $brake, $sp.Core.SpinAngle, $sp.Core.SpinAtRest)
-            $out.SpinHome = Get-MarkDiff $still ($sp.Core.Snapshot(2)) $cc 2
+            $e1 = $sp.Core.SpinAngle
+            [System.Threading.Thread]::Sleep(120)
+            $out.SpinRun = @($s1, $s2, $s3, $moving, $wait, $again, $brake, $e1, $sp.Core.SpinAngle)
             Close-Splash $sp
 
             # --- spin on a mark that is no cube: the flow ---------------------
@@ -694,23 +702,49 @@ def test_spin_reads_a_cube_and_holds_the_mark_until_asked(motion):
     assert held is True and angle == 0 and rest is True, motion["SpinHeld"]
 
 
-def test_the_cube_at_0_and_180_degrees_is_the_mark(motion):
-    """The model drawn at angle 0 and at half a turn lands on the mark itself,
-    so the change from one to the other cannot be seen; at a quarter turn the
-    side colours have swapped, which is what shows the check can see."""
-    zero, half, quarter = motion["SpinPictures"]
+def test_the_cube_at_0_and_360_degrees_is_the_mark(motion):
+    """The model drawn at angle 0 and after a whole turn lands on the mark
+    itself, so the change from one to the other cannot be seen. At half a
+    turn the faces are the mark's again but the ball is down at the bottom
+    tip, and at a quarter turn the side colours have swapped: both show the
+    check can see."""
+    zero, full, half, quarter = motion["SpinPictures"]
     assert zero == 0, motion["SpinPictures"]
-    assert half == 0, motion["SpinPictures"]
+    assert full == 0, motion["SpinPictures"]
+    assert half > 200, motion["SpinPictures"]
     assert quarter > 500, motion["SpinPictures"]
+
+
+def test_the_ball_rides_on_the_corner_the_three_faces_share(motion):
+    """The ball goes round the four corners of the horizontal face, one each
+    quarter turn: from the middle of the hexagon to a side corner, the bottom
+    tip, the other side corner and back. Between two of them it stays on the
+    ellipse they lie on."""
+    import math
+    floor = [tuple(p) for p in motion["SpinFloor"]]
+    assert len(floor) == 4
+    corner = {0: 0, 90: 3, 180: 2, 270: 1, 360: 0}
+    balls = {int(a): (x, y) for a, x, y in motion["SpinBalls"]}
+    for a, k in corner.items():
+        assert balls[a] == pytest.approx(floor[k], abs=1e-6), (a, balls[a], floor[k])
+    # on the ellipse: the face's middle plus cos and sin of the angle times
+    # the way to the first corner and to the one it turns towards
+    cx = (floor[0][0] + floor[2][0]) / 2
+    cy = (floor[0][1] + floor[2][1]) / 2
+    s = math.sqrt(0.5)
+    want = (cx + s * (floor[0][0] - cx + floor[3][0] - cx),
+            cy + s * (floor[0][1] - cy + floor[3][1] - cy))
+    assert balls[45] == pytest.approx(want, abs=1e-6), (balls[45], want)
+    x, y = balls[45]
+    assert floor[0][0] < x < floor[3][0] and floor[0][1] < y < floor[3][1], balls[45]
 
 
 def test_spin_never_jumps_never_turns_back_and_never_speeds_up(motion):
     """Sampled every millisecond: at speed a turn in 3 s is 0.12 degrees a
     millisecond, and no step anywhere, the braking included, is longer; none
-    goes back. The braking takes no less than 0.4 s, and when it is over the
-    turn stands on a multiple of 180 degrees, the half turn after the one it
-    could not brake for in time."""
-    import math
+    goes back. Asked to settle, the cube slows down to a stop in a second,
+    as gently as it rose, and it aims for no pose: it travels half of what it
+    would have in that second at the speed it had."""
     cruise = motion["SpinSteps"]["-1"]
     assert cruise[0] == pytest.approx(0.12, abs=1e-6), cruise
     for at, (most, least, last, then, took, _) in motion["SpinSteps"].items():
@@ -718,29 +752,24 @@ def test_spin_never_jumps_never_turns_back_and_never_speeds_up(motion):
         assert least >= 0, (at, least)
         if at == "-1":
             continue
-        assert took >= 400 - 1e-6, (at, took)
-        assert last >= then, (at, last, then)
-        if float(at) + took / 1000 <= 9.0:
-            assert math.isclose(last % 180, 0, abs_tol=1e-6), (at, last)
-            assert last - then <= 180 + 0.12 * 400 / 2 + 1e-6, (at, last, then)
-    # at speed the braking is over within the time of a half turn and a bit
-    assert motion["SpinSteps"]["2.2"][4] <= 2 * (180 + 24) / 120 * 1000 + 1e-6
+        assert took == pytest.approx(1000), (at, took)
+        assert then <= last <= then + 60 + 1e-6, (at, last, then)
+        if float(at) >= 0.4 and float(at) + 1.0 <= 9.0:
+            assert last - then == pytest.approx(60, abs=1e-6), (at, last, then)
 
 
-def test_spin_turns_while_this_thread_is_held_down_and_lands_on_the_mark(motion):
+def test_spin_turns_while_this_thread_is_held_down_and_slows_to_a_stop(motion):
     """The clock is on the drawing thread: the angle grows while this one
     sleeps, and a second MotionFromNow does not start it over. Settle asks
     Hide for no wait at all, so the fade starts as the load ends; the cube
-    brakes inside it and, given the time, is the mark again."""
-    import math
-    s1, s2, s3, rest_while, wait, again, brake, last, rest = motion["SpinRun"]
+    slows down inside it, within a second, and then stays where it stopped."""
+    s1, s2, s3, rest_while, wait, again, brake, last, later = motion["SpinRun"]
     assert 0 < s1 < s2 <= s3, motion["SpinRun"]
     assert rest_while is False
     assert wait == 0 and again == 0, motion["SpinRun"]
-    assert 0 < brake <= 3500, motion["SpinRun"]
-    assert math.isclose(last % 180, 0, abs_tol=1e-6) and last >= s3, motion["SpinRun"]
-    assert rest is True
-    assert motion["SpinHome"] == 0
+    assert 0 < brake <= 1000, motion["SpinRun"]
+    assert s3 <= last <= s3 + 60 + 12, motion["SpinRun"]
+    assert later == last, motion["SpinRun"]
 
 
 def test_spin_on_a_mark_that_is_no_cube_is_the_flow(motion):
